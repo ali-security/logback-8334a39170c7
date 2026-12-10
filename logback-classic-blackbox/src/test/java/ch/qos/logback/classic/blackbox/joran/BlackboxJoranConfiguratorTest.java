@@ -26,6 +26,7 @@ import ch.qos.logback.core.read.ListAppender;
 import ch.qos.logback.core.testUtil.RandomUtil;
 import ch.qos.logback.core.testUtil.StringListAppender;
 import ch.qos.logback.core.util.StatusPrinter;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -68,6 +69,7 @@ public class BlackboxJoranConfiguratorTest {
         assertTrue(str1.contains(" DEBUG - hello world"));
     }
 
+    @Disabled
     @Test
     public void testEvaluatorFilter() throws JoranException {
         configure(BlackboxClassicTestConstants.JORAN_INPUT_PREFIX + "evaluatorFilter.xml");
@@ -86,6 +88,7 @@ public class BlackboxJoranConfiguratorTest {
         assertEquals("hello", back.getMessage());
     }
 
+    @Disabled
     @Test
     public void testEvaluatorFilterWithImports() throws JoranException {
         configure(BlackboxClassicTestConstants.JORAN_INPUT_PREFIX + "evaluatorFilterWithImports.xml");
@@ -102,6 +105,39 @@ public class BlackboxJoranConfiguratorTest {
         ILoggingEvent back = listAppender.list.get(0);
         assertEquals(Level.WARN, back.getLevel());
         assertEquals("hello", back.getMessage());
+    }
+
+    // CVE-2024-12798: Janino expressions found in a configuration file must not be executed
+    @Test
+    public void janinoEvaluatorExpressionsAreNotExecuted() throws JoranException {
+        String evaluatorKey = "BlackboxJoranConfiguratorTest.evaluatorSideEffect";
+        String filterKey = "BlackboxJoranConfiguratorTest.filterSideEffect";
+        System.clearProperty(evaluatorKey);
+        System.clearProperty(filterKey);
+        try {
+            configure(BlackboxClassicTestConstants.JORAN_INPUT_PREFIX + "janinoEvaluatorExploit.xml");
+
+            String msg = "hello " + diff;
+            logger.debug(msg);
+
+            assertNull(System.getProperty(evaluatorKey));
+            assertNull(System.getProperty(filterKey));
+
+            // logging must keep working even if the evaluators were refused
+            ListAppender<ILoggingEvent> listAppender = (ListAppender<ILoggingEvent>) root.getAppender("LIST");
+            assertNotNull(listAppender);
+            assertEquals(1, listAppender.list.size());
+            assertEquals(msg, listAppender.list.get(0).getMessage());
+
+            StringListAppender<ILoggingEvent> slAppender = (StringListAppender<ILoggingEvent>) root
+                    .getAppender("STR_LIST");
+            assertNotNull(slAppender);
+            assertEquals(1, slAppender.strList.size());
+            assertTrue(slAppender.strList.get(0).contains("DEBUG - " + msg));
+        } finally {
+            System.clearProperty(evaluatorKey);
+            System.clearProperty(filterKey);
+        }
     }
 
     @Test

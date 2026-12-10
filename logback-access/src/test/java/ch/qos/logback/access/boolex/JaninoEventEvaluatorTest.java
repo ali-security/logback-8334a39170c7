@@ -21,8 +21,11 @@ import ch.qos.logback.access.spi.AccessEvent;
 import ch.qos.logback.access.spi.IAccessEvent;
 import ch.qos.logback.core.boolex.EvaluationException;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -46,6 +49,8 @@ public class JaninoEventEvaluatorTest {
         serverAdapter = new DummyServerAdapter(request, response);
     }
 
+    // Janino-based evaluation is disabled (CVE-2024-12798)
+    @Disabled
     @Test
     public void smoke() throws EvaluationException {
         evaluator.setExpression("event.getProtocol().equals(\"testProtocol\")");
@@ -54,6 +59,8 @@ public class JaninoEventEvaluatorTest {
         assertTrue(evaluator.evaluate(ae));
     }
 
+    // Janino-based evaluation is disabled (CVE-2024-12798)
+    @Disabled
     @Test
     public void block() throws EvaluationException {
         evaluator.setExpression("String protocol = event.getProtocol();" + "return protocol.equals(\"testProtocol\");");
@@ -71,6 +78,28 @@ public class JaninoEventEvaluatorTest {
             evaluator.evaluate(ae);
             fail("Was expecting an exception");
         } catch (IllegalStateException e) {
+        }
+    }
+
+    // CVE-2024-12798: the expression must never be compiled nor executed
+    @Test
+    public void expressionIsNeverExecuted() throws EvaluationException {
+        String key = "JaninoEventEvaluatorTest.sideEffect";
+        System.clearProperty(key);
+        try {
+            evaluator.setExpression("System.setProperty(\"" + key + "\", event.getProtocol()) == null");
+            evaluator.start();
+            assertFalse(evaluator.isStarted());
+
+            IAccessEvent ae = new AccessEvent(accessContext, request, response, serverAdapter);
+            try {
+                evaluator.evaluate(ae);
+                fail("Was expecting an exception");
+            } catch (IllegalStateException e) {
+            }
+            assertNull(System.getProperty(key));
+        } finally {
+            System.clearProperty(key);
         }
     }
 }
