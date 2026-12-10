@@ -14,6 +14,7 @@ install: /bin/true
 script:
   - mvn clean
   - mvn install
+  - python3 .seal-test-report.py logback-core logback-core-blackbox logback-classic logback-classic-blackbox logback-access logback-examples
 cache:
   directories:
   - $HOME/.m2
